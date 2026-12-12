@@ -30,3 +30,7 @@ metrics, artefacts) and appends one line to `runs/index.jsonl`. `strict=True` re
 | Checkpoints behind slide results | zip on Drive | no |
 
 Training runs on Google Colab. Colab clones this public repo, so push before a run.
+
+## Running on Colab
+Open `notebooks/colab_smoke.ipynb` in Colab (or upload it) and run top to bottom. It mounts Drive,
+clones this repo, installs it, runs the tests and writes one run record to Drive.
