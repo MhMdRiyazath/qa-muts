@@ -40,3 +40,20 @@ def test_problem_check_runs_and_every_write_is_an_apply_step(monkeypatch, tmp_pa
     nothing = [r for r in rows if r["method"] == "do_nothing"]
     assert all(r["changed_integers"] == 0 and r["kept_ratio"] == pytest.approx(1.0) for r in nothing)
     assert all(r["rounding"] == "nearest" for r in rows)
+
+
+def _row(cell, method, score, passed):
+    return {"cell": cell, "method": method, "forget_score": score, "passed": passed, "changed_pct": 0.0, "kept_ratio": 1.0}
+
+
+def test_amendment_a1_only_cells_where_do_nothing_fails_count():
+    rows = [_row("a", "do_nothing", 1.0, True), _row("a", "old", 1.0, True),      # nothing to forget in a
+            _row("b", "do_nothing", 2.0, False), _row("b", "old", 2.0, False)]     # something to forget in b
+    assert pc.labelled_cells(rows) == {"b"}
+    assert pc.gap_confirmed_labelled(rows) is True        # the old method fails the only labelled cell
+    assert pc.gap_confirmed(pc.summarise(rows), cells_total=2) is False   # the unlabelled rule would say not confirmed
+
+
+def test_amendment_a1_no_labelled_cell_means_nothing_to_forget():
+    rows = [_row("a", "do_nothing", 1.0, True), _row("a", "old", 1.0, True)]
+    assert pc.gap_confirmed_labelled(rows) is None

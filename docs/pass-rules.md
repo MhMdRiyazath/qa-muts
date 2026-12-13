@@ -47,4 +47,8 @@ No full-precision copy of the model being made to forget (C1), no retraining fro
 - **Datasets after Electricity (O7).**
 
 ## Amendments
-None yet.
+**A1, 13 Dec 2026 (before any evaluation run; the 13 Dec E1 run was a development run on a slice).** Reason: on the development slice a model that does nothing already scores 0.89 to 1.0 in every cell, inside the 0.8 to 1.2 band, even with 1, 4 or 8 forget customers and up to 30 training epochs (see `notes/2026-12-13-finding-do-nothing-passes.md`). Chosen by Mohamed: "do as recommended", recommendation = option 3 as a label, no threshold moved.
+- A cell is labelled **"has something to forget"** if the do-nothing model **fails** the E2 forget-score band in that cell (score outside 0.8 to 1.2).
+- Every pass count (E1, E2, E8, E12, E14) is reported **twice**: over all cells (the rule as written above), and over labelled cells only.
+- A claim ("core gap 2 confirmed", "E2 success", "a part matters") is made **only on labelled cells**, with the bars scaled in proportion (18 of 27 is two thirds of the labelled cells; 5 of 9 per model is five ninths of that model's labelled cells, rounded up). The per-cell rule (band 0.8 to 1.2, kept ratio at most 1.10) and every number above stay as they were.
+- If **no** cell is labelled, the result is reported as "nothing to forget on this data", not as a pass or a fail.
