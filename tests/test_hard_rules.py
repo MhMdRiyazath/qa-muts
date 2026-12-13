@@ -22,7 +22,10 @@ from qamuts.data import ElectricitySplits, synthetic_hourly
 from qamuts.models import MLP, build_model
 from qamuts.quantizer import Quantizer, assert_no_float_weights, float_weight_violations, qlayers
 from qamuts.train import train_on_splits
-from qamuts.unlearner import BASELINES, make_request
+from qamuts.grit import Grit
+from qamuts.unlearner import BASELINES as _OLD, make_request
+
+BASELINES = {**_OLD, Grit.name: Grit}          # the new method is held to the same hard rules as the old ones
 
 SRC = Path(qamuts.__file__).parent
 TASK = config.TaskConfig(lookback=48, horizon=24)

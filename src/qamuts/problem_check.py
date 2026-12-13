@@ -14,6 +14,8 @@ from .checker import Checker, Cost, build_eval_data
 from .experiment import Cell, Settings, Workbench, all_cells, make_splits
 from .judge import JudgeNumbers, build_judge
 from .quantizer import qlayers, snapshot_q
+from .controller import build_control_data
+from .grit import Grit
 from .unlearner import BASELINES, make_request
 
 # ---- the pass rule, fixed before any run (C8). Never edit after seeing results. ----
@@ -36,7 +38,10 @@ def run_one(wb: Workbench, data, judge: JudgeNumbers, cell: Cell, method_name: s
     with Cost() as cost:
         calls = 0
         if method_name != "do_nothing":
-            res = BASELINES[method_name](rounding=rounding, seed=seed).unlearn(model, req)
+            if method_name == Grit.name:             # the new method also gets the controller's data (never the judge, C3)
+                res = Grit(rounding=rounding, seed=seed, control=build_control_data(wb.splits, 1000, seed)).unlearn(model, req)
+            else:
+                res = BASELINES[method_name](rounding=rounding, seed=seed).unlearn(model, req)
             calls = res.apply_calls
     row = chk.measure(model, before, cost)
     # every write to q must be one apply_step call (FR4): the version counters prove it
@@ -53,7 +58,7 @@ def problem_check(settings: Settings, cells: list[Cell] | None = None, methods: 
     data = build_eval_data(splits, settings.eval_windows, settings.seed)
     req = make_request(splits, settings.eval_windows, settings.seed)
     cells = cells or all_cells()
-    methods = ["do_nothing"] + list(methods or BASELINES)
+    methods = ["do_nothing"] + list(methods if methods is not None else BASELINES)
     cache, judges = {}, {}
     rows = []
     ctx = tracking.start_run(settings.as_config() | {"rounding": rounding}, settings.seed, task="MUTS-27", final=final,
