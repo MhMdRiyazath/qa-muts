@@ -126,7 +126,8 @@ def test_control_data_has_the_four_groups_and_nothing_else(real):
     splits, data, _ = real
     fields = set(ControlData.__dataclass_fields__)
     assert fields == {"forget_x", "forget_y", "never_x", "never_y", "kept_seen_x", "kept_seen_y",
-                      "kept_unseen_x", "kept_unseen_y"}
+                      "kept_unseen_x", "kept_unseen_y",
+                      "forget_val_x", "forget_val_y", "never_val_x", "never_val_y"}   # later-block windows, no judge
     assert all(len(getattr(data, f)) > 0 for f in fields)
 
 
@@ -136,3 +137,14 @@ def test_stuck_is_reported_for_a_frozen_real_model(real):
     c = Controller(far, ControllerConfig(patience=2, tol_gap_fraction=1e-9, min_tol_fraction=1e-9))
     stops = [c.should_stop(s, qm, None if s == 0 else 0) for s in range(4)]
     assert stops[-1] and c.verdict == "stuck"
+
+
+def test_own_customer_target_ignores_how_hard_the_never_seen_customer_is(real):
+    """The forget customer being harder than the never-seen customer must NOT read as 'already overshoot'."""
+    splits, data, _ = real
+    hard = dataclasses.replace(data, never_x=data.never_x, never_y=data.never_y * 0.1)    # a very easy never-seen customer
+    m = Quantizer(8, "channel").quantize_model(build_model("dlinear", splits.task.lookback, splits.task.horizon))
+    old = Controller(hard, ControllerConfig(target="never_seen"))
+    new = Controller(hard, ControllerConfig(target="own_customer"))
+    old.should_stop(0, m); new.should_stop(0, m)
+    assert new.history[0].never_error != old.history[0].never_error      # the two targets are different quantities

@@ -91,7 +91,8 @@ def test_c3_methods_and_controller_take_no_judge_input():
     assert list(inspect.signature(unlearner.Unlearner.unlearn).parameters) == ["self", "model", "req"]
     assert set(unlearner.ForgetRequest.__dataclass_fields__) == {"forget_x", "forget_y", "kept_x", "kept_y"}
     assert set(controller.ControlData.__dataclass_fields__) == {
-        "forget_x", "forget_y", "never_x", "never_y", "kept_seen_x", "kept_seen_y", "kept_unseen_x", "kept_unseen_y"}
+        "forget_x", "forget_y", "never_x", "never_y", "kept_seen_x", "kept_seen_y", "kept_unseen_x", "kept_unseen_y",
+        "forget_val_x", "forget_val_y", "never_val_x", "never_val_y"}      # own-customer target: windows only, never the judge
 
 
 def test_c3_the_judge_folder_is_not_in_the_model_store(monkeypatch, tmp_path):

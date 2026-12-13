@@ -43,6 +43,7 @@ class ControllerConfig:
     min_tol_fraction: float = 0.02     # floor: never tighter than 2% of the kept seen error (noise guard)
     patience: int = 3                  # checks with no integer changed before declaring "stuck"
     max_steps: int = 200
+    target: str = "own_customer"       # "own_customer" (needs forget_val / never_val data) or "never_seen" (older idea)
 
 
 @dataclass
@@ -56,6 +57,12 @@ class ControlData:
     kept_seen_y: torch.Tensor
     kept_unseen_x: torch.Tensor        # kept customers, validation block (data the model did not train on)
     kept_unseen_y: torch.Tensor
+    # Optional, for the own-customer target (the way the POC did it). Customers differ in difficulty, so the
+    # never-seen customers' error is a poor target; the forget customer's OWN later-period error is a better one.
+    forget_val_x: torch.Tensor | None = None     # forget customer, validation block (the model never trained on it)
+    forget_val_y: torch.Tensor | None = None
+    never_val_x: torch.Tensor | None = None      # never-seen customers, validation block
+    never_val_y: torch.Tensor | None = None
 
 
 def build_control_data(splits, n: int = 1000, seed: int = 0, forget_windows: tuple | None = None) -> ControlData:
@@ -68,7 +75,9 @@ def build_control_data(splits, n: int = 1000, seed: int = 0, forget_windows: tup
     nx, ny = take("never_seen", "train", seed + 1)
     sx, sy = take("kept", "train", seed + 2)
     ux, uy = take("kept", "val", seed + 3)
-    return ControlData(fx, fy, nx, ny, sx, sy, ux, uy)
+    fvx, fvy = take("forget", "val", seed + 4)
+    nvx, nvy = take("never_seen", "val", seed + 5)
+    return ControlData(fx, fy, nx, ny, sx, sy, ux, uy, fvx, fvy, nvx, nvy)
 
 
 @dataclass
@@ -101,15 +110,23 @@ class Controller:
         self.gap: float | None = None
         self.tolerance: float | None = None
         self.idle = 0
+        self._own_target: float | None = None
         self.verdict = "not_yet"
         self.history: list[Reading] = []
 
+    def _use_own_customer(self) -> bool:
+        d = self.data
+        return self.cfg.target == "own_customer" and d.forget_val_x is not None and d.never_val_x is not None
+
     def _errors(self, model: nn.Module, step: int) -> tuple[float, float]:
+        """(forget error now, the error a model that never saw this customer would make on the same windows)."""
         if self._measure:
             return self._measure(model, step)
         d = self.data
-        return (float(window_errors(model, d.forget_x, d.forget_y).mean()),
-                float(window_errors(model, d.never_x, d.never_y).mean()))
+        e_f = float(window_errors(model, d.forget_x, d.forget_y).mean())
+        if self._use_own_customer():
+            return e_f, self._own_target
+        return e_f, float(window_errors(model, d.never_x, d.never_y).mean())
 
     def _calibrate(self, model: nn.Module) -> None:
         """Measure the kept seen/unseen gap once, at the start, and fix the tolerance from it."""
@@ -118,6 +135,14 @@ class Controller:
         unseen = float(window_errors(model, d.kept_unseen_x, d.kept_unseen_y).mean())
         self.gap = max(unseen - seen, 0.0)
         self.tolerance = max(self.cfg.tol_gap_fraction * self.gap, self.cfg.min_tol_fraction * seen)
+        if self._use_own_customer():
+            # time effect = how much worse never-seen customers are in the later block than in the training block
+            # (they are unseen in BOTH, so this is pure time change). Divide the forget customer's later-block error by
+            # it: that estimates what a model that never saw this customer would make on its training-block windows.
+            time_effect = max(float(window_errors(model, d.never_val_x, d.never_val_y).mean())
+                              / max(float(window_errors(model, d.never_x, d.never_y).mean()), 1e-12), 1e-6)
+            self._own_target = float(window_errors(model, d.forget_val_x, d.forget_val_y).mean()) / time_effect
+            self.tolerance = max(self.tolerance, self.cfg.min_tol_fraction * 2.5 * self._own_target)   # at least 5% of the target
 
     def calibrate_with(self, gap: float, seen_error: float) -> None:
         """Set the gap directly (unit tests with made-up numbers)."""
