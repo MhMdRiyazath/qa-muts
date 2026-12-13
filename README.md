@@ -1,14 +1,14 @@
 # QA-MUTS
 
-Quantization-aware machine unlearning for time series. The framework is called **TPU**
-(Target-seeking, Protected-subset Unlearning). Final-year project 6COSC023C.
+Quantization-aware machine unlearning for time series. The new unlearning method has the working name **GRIT**
+(final name still open). Final-year project 6COSC023C.
 
 ## Layout
 
 ```
 src/qamuts/   core package: config, data, models, quantizer, unlearner, controller, checker
 tests/        pytest tests (smoke test runs on synthetic data, no dataset needed)
-ui/           progress-tracking and demo UI (MUTS-3)
+ui/           the app (FR10)
 docs/         design notes
 ```
 
@@ -27,10 +27,10 @@ The dataset (Electricity Load Diagrams, ~930 MB) is not in the repo. Point the c
 
 ```
 set QAMUTS_DATA_DIR=<path to the dataset folder>
-set QAMUTS_RUNS_DIR=...        # optional, default ./runs
+set QAMUTS_RUNS_DIR=...        # optional, default ./runs (local caches)
+set QAMUTS_MLFLOW_DIR=...      # optional, default ./runs/mlflow (MLflow runs and models)
 ```
 
 ## Status
 
-Skeleton only. `models`, `quantizer`, `checker` hold the minimum for the smoke test.
-Porting from the proof of concept: MUTS-4 (models, quantizer, checker), MUTS-5 (TPU, baselines, controller).
+Built from scratch from `gap-requirements.md` (Electricity first). Done: data splits, MLflow run tracking. See `docs/WORKFLOW.md` for branches, commits and tracking.
