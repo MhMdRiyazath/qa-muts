@@ -96,6 +96,24 @@ def summarise(rows: list[dict]) -> dict[str, dict]:
 
 
 def gap_confirmed(summary: dict[str, dict], cells_total: int = 27) -> bool:
-    """Core gap 2 is confirmed if EVERY old method passes fewer than 18 of 27 cells (scaled if fewer cells ran)."""
+    """Core gap 2 is confirmed if EVERY old method passes fewer than 18 of 27 cells (scaled if fewer cells ran).
+    This is the rule as first written, over ALL cells. See `gap_confirmed_labelled` for amendment A1."""
     need = CELLS_NEEDED * cells_total / 27
     return all(s["cells_passed"] < need for n, s in summary.items() if n != "do_nothing")
+
+
+# ---- amendment A1 (docs/pass-rules.md): only cells where do-nothing FAILS the forget band have something to forget
+def labelled_cells(rows: list[dict]) -> set[str]:
+    """Cell keys where the do-nothing model is outside the forget band (so there was something to forget)."""
+    return {r["cell"] for r in rows if r["method"] == "do_nothing"
+            and not FORGET_BAND[0] <= r["forget_score"] <= FORGET_BAND[1]}
+
+
+def gap_confirmed_labelled(rows: list[dict]) -> bool | None:
+    """Same claim as `gap_confirmed`, judged only on labelled cells, bar scaled in proportion (18/27).
+    Returns None when no cell is labelled: 'nothing to forget on this data', neither a pass nor a fail."""
+    keep = labelled_cells(rows)
+    if not keep:
+        return None
+    sub = [r for r in rows if r["cell"] in keep]
+    return gap_confirmed(summarise(sub), cells_total=len(keep))
