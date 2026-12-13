@@ -40,7 +40,7 @@ class Grit(Unlearner):
 
     def __init__(self, rounding: str = "nearest", steps: int = 60, lr: float = 0.02, batch: int = 64, seed: int = 0,
                  control: ControlData | None = None, controller_cfg: ControllerConfig | None = None,
-                 k_fraction: float = 0.005, repair_steps: int = 10, repair_tol: float = 1.03, k_max_fraction: float = 0.25, targeted: bool = True, protect: bool = True, exact_step: bool = True,
+                 k_fraction: float = 0.005, repair_steps: int = 40, repair_tol: float = 1.0, k_max_fraction: float = 0.25, targeted: bool = True, protect: bool = True, exact_step: bool = True,
                  repair: bool = True, use_controller: bool = True):
         super().__init__(rounding, steps, lr, batch, seed)
         self.control, self.controller_cfg = control, controller_cfg
@@ -105,8 +105,7 @@ class Grit(Unlearner):
             before = snapshot_q(model)
             changed = self._rank_and_move(up, model, f, k, frac)
             with torch.no_grad():
-                e_f = float(window_errors(model, d.forget_x, d.forget_y).mean())
-                e_n = float(window_errors(model, d.never_x, d.never_y).mean())
+                e_f, e_n = self.controller._errors(model, 0)       # same target the controller uses
             if e_f <= e_n + self.controller.tolerance or frac * sum(l.q.numel() for l in layers.values()) <= 1:
                 return changed, frac
             for n, layer in layers.items():                       # exact undo, one apply_step per layer
