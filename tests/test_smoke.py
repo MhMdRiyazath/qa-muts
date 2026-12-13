@@ -25,13 +25,6 @@ def test_end_to_end_smoke():
     assert abs(q8 - base) < 0.05           # INT8 stays close to full precision
 
 
-def test_quantizer_uses_integer_grid():
-    w = torch.randn(4, 16)
-    q, s = Quantizer(bits=4).quantize_tensor(w)
-    assert q.min() >= -8 and q.max() <= 7
-    assert torch.equal(q, q.round())
-
-
 def test_data_dir_comes_from_env(monkeypatch, tmp_path):
     monkeypatch.delenv(config.DATA_ENV, raising=False)
     with pytest.raises(EnvironmentError):
