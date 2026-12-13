@@ -90,14 +90,24 @@ def load_electricity(data_dir: str | Path | None = None, start: str = "2012-01-0
     return df.loc[start:]
 
 
+def customer_codes(names, dim: int) -> np.ndarray:
+    """One fixed random code per customer (from a hash of the customer's name, so it does not depend on which
+    customers are in the slice). The model gets it next to the window, so it CAN learn customer-specific habits,
+    which is what makes there be something to forget. A never-seen customer's code was never trained on."""
+    import zlib
+    return np.stack([np.random.default_rng(zlib.crc32(str(n).encode())).standard_normal(dim).astype(np.float32)
+                     for n in names])
+
+
 # --------------------------------------------------------------------------- windows
 class WindowSet:
     """A lazy list of windows: (customer, start hour) pairs inside ONE period. Nothing is copied
     until you ask for a batch, because all windows of all customers would not fit in memory."""
 
     def __init__(self, values: np.ndarray, clients: np.ndarray, period: tuple[int, int],
-                 lookback: int, horizon: int, stride: int = 1):
+                 lookback: int, horizon: int, stride: int = 1, codes: np.ndarray | None = None):
         self.values, self.clients = values, np.asarray(clients, dtype=np.int64)
+        self.codes = codes                  # [customers, id_dim] fixed ID codes, appended to every window (or None)
         self.period, self.lookback, self.horizon, self.stride = period, lookback, horizon, stride
         span = period[1] - period[0]
         self.per_client = max(0, (span - (lookback + horizon)) // stride + 1)
@@ -117,7 +127,10 @@ class WindowSet:
         offs = np.arange(self.lookback + self.horizon)
         block = self.values[client[:, None], first[:, None] + offs[None, :]]
         t = torch.from_numpy(np.ascontiguousarray(block))
-        return t[:, :self.lookback], t[:, self.lookback:]
+        x = t[:, :self.lookback]
+        if self.codes is not None:          # the model is told WHICH customer this window belongs to
+            x = torch.cat([x, torch.from_numpy(self.codes[client])], dim=1)
+        return x, t[:, self.lookback:]
 
     def all(self, max_windows: int | None = None, seed: int = 0) -> tuple[torch.Tensor, torch.Tensor]:
         """Everything as tensors; if there are more than max_windows, a fixed random sample."""
@@ -181,6 +194,7 @@ class ElectricitySplits:
         sd = values[:, a:b].std(axis=1, keepdims=True) + 1e-6
         self.mean, self.std = mu, sd
         self.values = ((values - mu) / sd).astype(np.float32)
+        self.codes = customer_codes(self.client_ids, self.task.id_dim) if self.task.id_dim else None
         self.partition = self._partition(forget, rng)
 
     # -- who is forget / kept / never-seen
@@ -215,7 +229,7 @@ class ElectricitySplits:
     # -- windows
     def windows(self, group: str, period: str, stride: int = 1) -> WindowSet:
         clients = getattr(self.partition, group)
-        return WindowSet(self.values, clients, self.periods[period], self.task.lookback, self.task.horizon, stride)
+        return WindowSet(self.values, clients, self.periods[period], self.task.lookback, self.task.horizon, stride, self.codes)
 
     def training_windows(self, stride: int = 1) -> tuple[WindowSet, WindowSet]:
         """Everything the full-precision model trains on: kept data and forget data (forget is one marked part)."""

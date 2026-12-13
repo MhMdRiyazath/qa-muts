@@ -76,7 +76,7 @@ def retrain_fp(model_name: str, splits: ElectricitySplits, settings: Settings) -
     torch.manual_seed(settings.seed)
     t = splits.task
     x, y = sample_windows([splits.windows("kept", "train")], settings.train_windows, settings.seed)
-    return train_fp(build_model(model_name, t.lookback, t.horizon), x, y, epochs=settings.epochs, seed=settings.seed)
+    return train_fp(build_model(model_name, t.lookback, t.horizon, t.id_dim), x, y, epochs=settings.epochs, seed=settings.seed)
 
 
 def build_judge(cell: Cell, splits: ElectricitySplits, settings: Settings, data: EvalData,

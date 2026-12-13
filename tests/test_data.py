@@ -111,3 +111,14 @@ def test_real_electricity_loads_and_splits():
     assert len(s.client_ids) == 30
     sizes = s.sizes(stride=24)
     assert sizes["windows_forget_train"] > 0 and sizes["gap_hours"] == 192
+
+
+def test_window_carries_the_customer_id_code_when_asked():
+    import torch
+    from qamuts import config
+    s = ElectricitySplits(synthetic_hourly(n_clients=12, n_hours=3000), task=config.TaskConfig(lookback=48, horizon=24, id_dim=6), forget=1)
+    ws = s.windows("kept", "train")
+    x, y = ws.get(np.array([0, len(ws) - 1]))
+    assert x.shape == (2, 48 + 6) and y.shape == (2, 24)
+    assert not torch.equal(x[0, 48:], x[1, 48:])               # different customers, different codes
+    assert torch.equal(x[0, 48:], torch.from_numpy(s.codes[ws.customer_of(np.array([0]))[0]]))
