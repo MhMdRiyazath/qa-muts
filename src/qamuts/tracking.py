@@ -116,15 +116,16 @@ def _flatten(d: dict, prefix: str = "") -> dict[str, str]:
 
 @contextlib.contextmanager
 def start_run(cfg: dict, seed: int, task: str | None = None, cell: dict | None = None, final: bool = False,
-              run_name: str | None = None, store: str | Path | None = None):
+              run_name: str | None = None, store: str | Path | None = None, nested: bool = False):
     """Start an MLflow run stamped with the NFR1 facts; use as `with start_run(...) as run:`.
 
     final=True (the real evaluation runs) refuses a dirty working tree before anything is created.
     """
     if final and git_info()["dirty"]:
         raise DirtyTreeError("Working tree has uncommitted changes; commit before a final evaluation run.")
-    use_store(store)
-    with mlflow.start_run(run_name=run_name) as run:
+    if not nested:                  # a nested (child) run lives in the parent's store
+        use_store(store)
+    with mlflow.start_run(run_name=run_name, nested=nested) as run:
         mlflow.set_tags(run_tags(cfg, seed, task, cell, final))
         mlflow.log_params(_flatten(cfg))
         mlflow.log_dict(json.loads(config_json(cfg)), "config.json")     # the full config, untruncated
