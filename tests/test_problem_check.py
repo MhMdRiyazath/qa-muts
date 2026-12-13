@@ -51,7 +51,8 @@ def test_amendment_a1_only_cells_where_do_nothing_fails_count():
             _row("b", "do_nothing", 2.0, False), _row("b", "old", 2.0, False)]     # something to forget in b
     assert pc.labelled_cells(rows) == {"b"}
     assert pc.gap_confirmed_labelled(rows) is True        # the old method fails the only labelled cell
-    assert pc.gap_confirmed(pc.summarise(rows), cells_total=2) is False   # the unlabelled rule would say not confirmed
+    only_a = [r for r in rows if r["cell"] == "a"]
+    assert pc.gap_confirmed_labelled(only_a) is None      # a alone: nothing to forget
 
 
 def test_amendment_a1_no_labelled_cell_means_nothing_to_forget():
