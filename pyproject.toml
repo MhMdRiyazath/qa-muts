@@ -7,7 +7,7 @@ name = "qamuts"
 version = "0.1.0"
 description = "QA-MUTS: quantization-aware machine unlearning for time series (TPU framework)"
 requires-python = ">=3.10"
-dependencies = ["torch", "numpy", "pandas"]
+dependencies = ["torch", "numpy", "pandas", "mlflow"]
 
 [project.optional-dependencies]
 dev = ["pytest"]
