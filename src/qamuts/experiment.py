@@ -46,13 +46,14 @@ class Settings:
     epochs: int = 8
     eval_windows: int = 1500
     seed: int = 0
+    id_dim: int = 0             # customer-ID code width (0 = off). 16 was tried on 13 Dec: it did not make the models memorise (see notes)
 
     def as_config(self) -> dict:
         return asdict(self)
 
 
 def make_splits(settings: Settings) -> ElectricitySplits:
-    return ElectricitySplits(load_electricity(), forget=settings.n_forget, seed=settings.seed,
+    return ElectricitySplits(load_electricity(), task=config.TaskConfig(id_dim=settings.id_dim), forget=settings.n_forget, seed=settings.seed,
                              max_clients=settings.max_clients, max_hours=settings.max_hours)
 
 
@@ -68,7 +69,7 @@ class Workbench:
         if name not in self._fp:
             torch.manual_seed(self.settings.seed)
             t = self.splits.task
-            self._fp[name] = train_on_splits(build_model(name, t.lookback, t.horizon), self.splits,
+            self._fp[name] = train_on_splits(build_model(name, t.lookback, t.horizon, t.id_dim), self.splits,
                                              max_windows=self.settings.train_windows,
                                              epochs=self.settings.epochs, seed=self.settings.seed)
         return copy.deepcopy(self._fp[name])

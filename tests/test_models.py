@@ -59,3 +59,14 @@ def test_beats_repeat_yesterday_on_a_real_electricity_slice(name):
     err, naive = _beats_yesterday(splits, name)
     print(f"{name}: model {err:.4f}  repeat-yesterday {naive:.4f}")
     assert err < naive, (err, naive)
+
+
+def test_customer_id_code_is_used_by_every_model():
+    import torch
+    from qamuts.models import MODEL_NAMES, build_model
+    for name in MODEL_NAMES:
+        torch.manual_seed(0)
+        m = build_model(name, 48, 24, id_dim=8)
+        x = torch.randn(4, 48 + 8)
+        y2 = x.clone(); y2[:, 48:] += 1.0                      # change only the ID code
+        assert m(x).shape == (4, 24) and not torch.allclose(m(x), m(y2))

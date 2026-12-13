@@ -171,7 +171,7 @@ class Blindspot(Unlearner):
         self.competent = copy.deepcopy(model)
         with torch.random.fork_rng():                       # do not disturb the global random state
             torch.manual_seed(self.seed)
-            self.incompetent = build_model(_guess_kind(model), req.forget_x.shape[1], req.forget_y.shape[1]).eval()
+            self.incompetent = build_model(_guess_kind(model), model.lookback, req.forget_y.shape[1], model.id_dim).eval()
 
     def loss(self, model, f, k):
         with torch.no_grad():

@@ -28,6 +28,7 @@ class TaskConfig:
     """Forecasting task: hourly electricity, look-back one week, forecast next 24 h."""
     lookback: int = 168
     horizon: int = 24
+    id_dim: int = 0               # customer-ID code width appended to every window (0 = none). See data.customer_codes
 
 
 @dataclass(frozen=True)

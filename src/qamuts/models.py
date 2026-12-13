@@ -15,13 +15,19 @@ from torch.nn import functional as F
 class DLinear(nn.Module):
     """Linear forecaster: split the window into a smooth trend (moving average) and the rest, one Linear each."""
 
-    def __init__(self, lookback: int, horizon: int, kernel: int = 25):
+    def __init__(self, lookback: int, horizon: int, kernel: int = 25, id_dim: int = 0):
         super().__init__()
-        self.kernel = kernel
+        self.kernel, self.lookback, self.id_dim = kernel, lookback, id_dim
         self.trend = nn.Linear(lookback, horizon)
         self.rest = nn.Linear(lookback, horizon)
+        self.who = nn.Linear(id_dim, horizon) if id_dim else None      # customer-ID code -> forecast offset
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        code, x = x[:, self.lookback:], x[:, :self.lookback]
+        out = self._series(x)
+        return out + self.who(code) if self.who is not None else out
+
+    def _series(self, x: torch.Tensor) -> torch.Tensor:
         pad = (self.kernel - 1) // 2
         padded = F.pad(x.unsqueeze(1), (pad, pad), mode="replicate")
         trend = F.avg_pool1d(padded, self.kernel, stride=1).squeeze(1)
@@ -31,9 +37,10 @@ class DLinear(nn.Module):
 class MLP(nn.Module):
     """Plain feed-forward network: window in, forecast out."""
 
-    def __init__(self, lookback: int, horizon: int, hidden: int = 128):
+    def __init__(self, lookback: int, horizon: int, hidden: int = 128, id_dim: int = 0):
         super().__init__()
-        self.net = nn.Sequential(nn.Linear(lookback, hidden), nn.ReLU(),
+        self.lookback, self.id_dim = lookback, id_dim
+        self.net = nn.Sequential(nn.Linear(lookback + id_dim, hidden), nn.ReLU(),
                                  nn.Linear(hidden, hidden), nn.ReLU(),
                                  nn.Linear(hidden, horizon))
 
@@ -78,9 +85,10 @@ class PatchTST(nn.Module):
     """
 
     def __init__(self, lookback: int, horizon: int, patch_len: int = 24, stride: int = 12,
-                 d_model: int = 32, n_heads: int = 4, n_layers: int = 2, d_ff: int = 64):
+                 d_model: int = 32, n_heads: int = 4, n_layers: int = 2, d_ff: int = 64, id_dim: int = 0):
         super().__init__()
-        self.patch_len, self.stride = patch_len, stride
+        self.patch_len, self.stride, self.lookback, self.id_dim = patch_len, stride, lookback, id_dim
+        self.who = nn.Linear(id_dim, d_model) if id_dim else None      # customer-ID code -> added to every patch token
         n_patches = (lookback - patch_len) // stride + 1
         self.embed = nn.Linear(patch_len, d_model)
         self.pos = nn.Parameter(torch.zeros(1, n_patches, d_model))
@@ -90,10 +98,13 @@ class PatchTST(nn.Module):
         self.head = nn.Linear(n_patches * d_model, horizon)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        code, x = x[:, self.lookback:], x[:, :self.lookback]
         mean = x.mean(dim=1, keepdim=True)
         spread = x.std(dim=1, keepdim=True) + 1e-5
         patches = ((x - mean) / spread).unfold(1, self.patch_len, self.stride)     # [batch, n_patches, patch_len]
         h = self.embed(patches) + self.pos
+        if self.who is not None:
+            h = h + self.who(code).unsqueeze(1)
         for block in self.blocks:
             h = block(h)
         return self.head(self.ln(h).flatten(1)) * spread + mean
@@ -102,14 +113,16 @@ class PatchTST(nn.Module):
 MODEL_NAMES = ("dlinear", "mlp", "patchtst")
 
 
-def build_model(name: str, lookback: int, horizon: int) -> nn.Module:
+def build_model(name: str, lookback: int, horizon: int, id_dim: int = 0) -> nn.Module:
     """Make one of the three models by name."""
     classes = {"dlinear": DLinear, "mlp": MLP, "patchtst": PatchTST}
     if name not in classes:
         raise ValueError(f"unknown model {name!r}; choose from {MODEL_NAMES}")
-    return classes[name](lookback, horizon)
+    return classes[name](lookback, horizon, id_dim=id_dim)
 
 
-def repeat_yesterday(x: torch.Tensor, horizon: int) -> torch.Tensor:
-    """The simple forecast every model must beat (FR2): tomorrow looks like the last `horizon` hours."""
-    return x[:, -horizon:]
+def repeat_yesterday(x: torch.Tensor, horizon: int, lookback: int | None = None) -> torch.Tensor:
+    """The simple forecast every model must beat (FR2): tomorrow looks like the last `horizon` hours.
+    `lookback` is given when the window carries an ID code after the series."""
+    end = lookback or x.shape[1]
+    return x[:, end - horizon:end]
