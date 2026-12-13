@@ -31,6 +31,16 @@ class TaskConfig:
 
 
 @dataclass(frozen=True)
+class SplitConfig:
+    """How the data is cut (decided by the user, MUTS-19): 70% train, 10% validation, 20% test in time.
+    The gap between blocks is look-back + forecast length, set in data.py."""
+    train_frac: float = 0.7
+    val_frac: float = 0.1
+    never_seen_frac: float = 0.1      # share of customers never used for training
+    min_active_frac: float = 0.9      # customers mostly zero in the training block are dropped (not started yet)
+
+
+@dataclass(frozen=True)
 class QuantConfig:
     bits: int = 8                 # 8, 6 or 4
     technique: str = "channel"    # channel | tensor | clip
